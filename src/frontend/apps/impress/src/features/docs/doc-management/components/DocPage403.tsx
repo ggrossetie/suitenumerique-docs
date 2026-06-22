@@ -28,18 +28,15 @@ export const DocPage403 = ({ id }: DocProps) => {
     setIsSkeletonVisible(false);
   }, [setIsSkeletonVisible]);
 
-  const {
-    data: requests,
-    isLoading: isLoadingRequest,
-    error: docAccessError,
-  } = useDocAccessRequests({
+  const { data: requests, isLoading: isLoadingRequest } = useDocAccessRequests({
     docId: id,
     page: 1,
   });
 
-  const hasRequested = !!requests?.results.find(
-    (request) => request.document === id,
-  );
+  // Access requests are always handled on the root document, so a request that
+  // resolves to the current document (or its parent for sub-documents) is
+  // enough to consider it pending.
+  const hasRequested = (requests?.results.length ?? 0) > 0;
 
   if (isLoadingRequest) {
     return <Loading />;
@@ -82,20 +79,6 @@ export const DocPage403 = ({ id }: DocProps) => {
               : t('Insufficient access rights to view the document.')}
           </Text>
 
-          {docAccessError?.status === 404 && (
-            <Text
-              as="p"
-              $maxWidth="320px"
-              $textAlign="center"
-              $size="sm"
-              $margin={{ top: '0' }}
-            >
-              {t(
-                "You're currently viewing a sub-document. To gain access, please request permission from the main document.",
-              )}
-            </Text>
-          )}
-
           <Box $direction="row" $gap="0.7rem">
             <StyledLink href="/">
               <StyledButton
@@ -106,9 +89,7 @@ export const DocPage403 = ({ id }: DocProps) => {
                 {t('Home')}
               </StyledButton>
             </StyledLink>
-            {docAccessError?.status !== 404 && (
-              <ButtonAccessRequest docId={id} />
-            )}
+            <ButtonAccessRequest docId={id} />
           </Box>
         </Box>
       </Box>

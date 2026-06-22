@@ -438,15 +438,14 @@ test.describe('Doc Visibility: Authenticated', () => {
 
     await otherPage.getByRole('button', { name: 'Share' }).click();
 
-    await expect(
-      otherPage.getByText(
-        'As this is a sub-document, please request access to the parent document to enable these features.',
-      ),
-    ).toBeVisible();
-
+    // From the sub-document, the request access button resolves to the parent
+    // document. As access was already requested above, it should be disabled.
     await expect(
       otherPage.getByRole('button', { name: 'Request access' }),
-    ).toBeHidden();
+    ).toBeVisible();
+    await expect(
+      otherPage.getByRole('button', { name: 'Request access' }),
+    ).toBeDisabled();
 
     await cleanup();
   });

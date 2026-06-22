@@ -101,8 +101,8 @@ def test_api_documents_ask_for_access_create_authenticated():
 
 def test_api_documents_ask_for_access_create_authenticated_non_root_document():
     """
-    Authenticated users should not be able to create a document ask for access on a non-root
-    document.
+    Asking for access on a sub-document should create the request on its root document
+    so that the user can request access from any document in the tree.
     """
     parent = DocumentFactory()
     child = DocumentFactory(parent=parent)
@@ -113,7 +113,42 @@ def test_api_documents_ask_for_access_create_authenticated_non_root_document():
     client.force_login(user)
 
     response = client.post(f"/api/v1.0/documents/{child.id}/ask-for-access/")
-    assert response.status_code == 404
+    assert response.status_code == 201
+
+    # The request should be created on the root document, not the sub-document
+    assert DocumentAskForAccess.objects.filter(
+        document=parent,
+        user=user,
+        role=RoleChoices.READER,
+    ).exists()
+    assert not DocumentAskForAccess.objects.filter(document=child).exists()
+
+
+def test_api_documents_ask_for_access_create_authenticated_deeply_nested_document():
+    """
+    Asking for access on a deeply nested sub-document should resolve to the top-level
+    root document, not just its immediate parent.
+    """
+    root = DocumentFactory()
+    child = DocumentFactory(parent=root)
+    grandchild = DocumentFactory(parent=child)
+
+    user = UserFactory()
+
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(f"/api/v1.0/documents/{grandchild.id}/ask-for-access/")
+    assert response.status_code == 201
+
+    assert DocumentAskForAccess.objects.filter(
+        document=root,
+        user=user,
+        role=RoleChoices.READER,
+    ).exists()
+    assert not DocumentAskForAccess.objects.filter(
+        document__in=[child, grandchild]
+    ).exists()
 
 
 @pytest.mark.parametrize(
@@ -259,7 +294,8 @@ def test_api_documents_ask_for_access_list_authenticated():
 
 def test_api_documents_ask_for_access_list_authenticated_non_root_document():
     """
-    Authenticated users should not be able to list document ask for access on a non-root document.
+    Listing document ask for access on a sub-document should resolve to its root document.
+    A user without privileged access only sees their own requests (none here).
     """
     parent = DocumentFactory()
     child = DocumentFactory(parent=parent)
@@ -268,7 +304,13 @@ def test_api_documents_ask_for_access_list_authenticated_non_root_document():
     client.force_login(UserFactory())
 
     response = client.get(f"/api/v1.0/documents/{child.id}/ask-for-access/")
-    assert response.status_code == 404
+    assert response.status_code == 200
+    assert response.json() == {
+        "count": 0,
+        "next": None,
+        "previous": None,
+        "results": [],
+    }
 
 
 def test_api_documents_ask_for_access_list_authenticated_own_request():
@@ -419,18 +461,56 @@ def test_api_documents_ask_for_access_list_owner_or_admin(role):
 @pytest.mark.parametrize("role", [RoleChoices.OWNER, RoleChoices.ADMIN])
 def test_api_documents_ask_for_access_list_admin_non_root_document(role):
     """
-    Authenticated users should not be able to list document ask for access on a non-root document.
+    Listing document ask for access on a sub-document should resolve to its root document.
+    An owner or admin then sees the requests held by the root document.
     """
     user = UserFactory()
     parent = DocumentFactory(users=[(user, role)])
     child = DocumentFactory(parent=parent, users=[(user, role)])
-    DocumentAskForAccessFactory.create_batch(3, document=child, role=RoleChoices.READER)
+    document_ask_for_accesses = DocumentAskForAccessFactory.create_batch(
+        3, document=parent, role=RoleChoices.READER
+    )
 
     client = APIClient()
     client.force_login(user)
 
     response = client.get(f"/api/v1.0/documents/{child.id}/ask-for-access/")
-    assert response.status_code == 404
+    assert response.status_code == 200
+
+    expected_set_role_to = [
+        RoleChoices.READER,
+        RoleChoices.COMMENTER,
+        RoleChoices.EDITOR,
+        RoleChoices.ADMIN,
+    ]
+    if role == RoleChoices.OWNER:
+        expected_set_role_to.append(RoleChoices.OWNER)
+
+    assert response.json() == {
+        "count": 3,
+        "next": None,
+        "previous": None,
+        "results": [
+            {
+                "id": str(document_ask_for_access.id),
+                "document": str(parent.id),
+                "user": UserSerializer(instance=document_ask_for_access.user).data,
+                "role": RoleChoices.READER,
+                "created_at": document_ask_for_access.created_at.isoformat().replace(
+                    "+00:00", "Z"
+                ),
+                "abilities": {
+                    "accept": True,
+                    "destroy": True,
+                    "update": True,
+                    "partial_update": True,
+                    "retrieve": True,
+                    "set_role_to": expected_set_role_to,
+                },
+            }
+            for document_ask_for_access in document_ask_for_accesses
+        ],
+    }
 
 
 ## Retrieve
@@ -531,14 +611,14 @@ def test_api_documents_ask_for_access_retrieve_owner_or_admin(role):
 @pytest.mark.parametrize("role", [RoleChoices.OWNER, RoleChoices.ADMIN])
 def test_api_documents_ask_for_access_retrieve_authenticated_non_root_document(role):
     """
-    Authenticated users should not be able to retrieve document ask for access on a non-root
-    document.
+    Retrieving a document ask for access from a sub-document should resolve to its root
+    document where the request is held.
     """
     user = UserFactory()
     parent = DocumentFactory(users=[(user, role)])
     child = DocumentFactory(parent=parent, users=[(user, role)])
     document_ask_for_access = DocumentAskForAccessFactory(
-        document=child, role=RoleChoices.READER
+        document=parent, role=RoleChoices.READER
     )
 
     client = APIClient()
@@ -547,7 +627,9 @@ def test_api_documents_ask_for_access_retrieve_authenticated_non_root_document(r
     response = client.get(
         f"/api/v1.0/documents/{child.id}/ask-for-access/{document_ask_for_access.id}/"
     )
-    assert response.status_code == 404
+    assert response.status_code == 200
+    assert response.json()["id"] == str(document_ask_for_access.id)
+    assert response.json()["document"] == str(parent.id)
 
 
 ## Delete
@@ -625,14 +707,14 @@ def test_api_documents_ask_for_access_delete_owner_or_admin(role):
 @pytest.mark.parametrize("role", [RoleChoices.OWNER, RoleChoices.ADMIN])
 def test_api_documents_ask_for_access_delete_authenticated_non_root_document(role):
     """
-    Authenticated users should not be able to delete document ask for access on a non-root
-    document.
+    Deleting a document ask for access from a sub-document should resolve to its root
+    document where the request is held.
     """
     user = UserFactory()
     parent = DocumentFactory(users=[(user, role)])
     child = DocumentFactory(parent=parent, users=[(user, role)])
     document_ask_for_access = DocumentAskForAccessFactory(
-        document=child, role=RoleChoices.READER
+        document=parent, role=RoleChoices.READER
     )
 
     client = APIClient()
@@ -641,7 +723,10 @@ def test_api_documents_ask_for_access_delete_authenticated_non_root_document(rol
     response = client.delete(
         f"/api/v1.0/documents/{child.id}/ask-for-access/{document_ask_for_access.id}/"
     )
-    assert response.status_code == 404
+    assert response.status_code == 204
+    assert not DocumentAskForAccess.objects.filter(
+        id=document_ask_for_access.id
+    ).exists()
 
 
 ## Accept
@@ -863,14 +948,14 @@ def test_api_documents_ask_for_access_accept_owner_can_accept_owner_role():
 @pytest.mark.parametrize("role", [RoleChoices.OWNER, RoleChoices.ADMIN])
 def test_api_documents_ask_for_access_accept_authenticated_non_root_document(role):
     """
-    Authenticated users should not be able to accept document ask for access on a non-root
-    document.
+    Accepting a document ask for access from a sub-document should resolve to its root
+    document where the request is held, granting access on the root document.
     """
     user = UserFactory()
     parent = DocumentFactory(users=[(user, role)])
     child = DocumentFactory(parent=parent, users=[(user, role)])
     document_ask_for_access = DocumentAskForAccessFactory(
-        document=child, role=RoleChoices.READER
+        document=parent, role=RoleChoices.READER
     )
 
     client = APIClient()
@@ -879,7 +964,13 @@ def test_api_documents_ask_for_access_accept_authenticated_non_root_document(rol
     response = client.post(
         f"/api/v1.0/documents/{child.id}/ask-for-access/{document_ask_for_access.id}/accept/"
     )
-    assert response.status_code == 404
+    assert response.status_code == 204
+    assert not DocumentAskForAccess.objects.filter(
+        id=document_ask_for_access.id
+    ).exists()
+    assert DocumentAccess.objects.filter(
+        document=parent, user=document_ask_for_access.user, role=RoleChoices.READER
+    ).exists()
 
 
 def test_api_document_ask_for_access_throttling(settings):

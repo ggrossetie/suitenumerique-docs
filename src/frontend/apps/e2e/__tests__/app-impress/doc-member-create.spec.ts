@@ -345,7 +345,7 @@ test.describe('Document create member', () => {
 test.describe('Document create member: Multiple login', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('It cannot request member access on child doc on a 403 page', async ({
+  test('It can request access from a child doc 403 page', async ({
     page,
     browserName,
   }) => {
@@ -356,7 +356,7 @@ test.describe('Document create member: Multiple login', () => {
 
     const [docParent] = await createDoc(
       page,
-      'Block Member access request on child doc - parent',
+      'Member access request on child doc - parent',
       browserName,
       1,
     );
@@ -366,7 +366,7 @@ test.describe('Document create member: Multiple login', () => {
     await createRootSubPage(
       page,
       browserName,
-      'Block Member access request on child doc - child',
+      'Member access request on child doc - child',
     );
 
     const urlDoc = page.url();
@@ -387,16 +387,21 @@ test.describe('Document create member: Multiple login', () => {
 
     await page.goto(urlDoc);
 
-    await expect(
-      page.getByText(
-        "You're currently viewing a sub-document. To gain access, please request permission from the main document.",
-      ),
-    ).toBeVisible({
+    // The button to request access to the parent document should be available
+    // from the sub-document 403 page.
+    const requestAccessButton = page.getByRole('button', {
+      name: 'Request access',
+    });
+    await expect(requestAccessButton).toBeVisible({
       timeout: 10000,
     });
 
+    await requestAccessButton.click();
+
     await expect(
-      page.getByRole('button', { name: 'Request access' }),
-    ).toBeHidden();
+      page.getByText('Access request sent successfully.'),
+    ).toBeVisible();
+
+    await expect(requestAccessButton).toBeDisabled();
   });
 });

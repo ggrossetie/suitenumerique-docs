@@ -30,9 +30,10 @@ export const AlertModalRequestAccess = ({
     page: 1,
   });
 
-  const hasRequested = !!(
-    requests && requests?.results.find((request) => request.document === docId)
-  );
+  // Access requests are always handled on the root document, so a returned
+  // request (which resolves to the parent for sub-documents) is enough to
+  // consider it pending.
+  const hasRequested = (requests?.results.length ?? 0) > 0;
 
   return (
     <AlertModal

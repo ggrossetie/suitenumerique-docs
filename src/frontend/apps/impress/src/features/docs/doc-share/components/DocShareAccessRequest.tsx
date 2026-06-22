@@ -15,7 +15,6 @@ import {
   Icon,
   LoadMoreText,
   Loading,
-  Text,
 } from '@/components';
 import { QuickSearchData, QuickSearchGroup } from '@/components/quick-search';
 import { useCunninghamTheme } from '@/cunningham';
@@ -200,11 +199,7 @@ export const ButtonAccessRequest = ({
   ...buttonProps
 }: ButtonAccessRequestProps) => {
   const { authenticated } = useAuth();
-  const {
-    data: requests,
-    error: docAccessError,
-    isLoading,
-  } = useDocAccessRequests({
+  const { data: requests, isLoading } = useDocAccessRequests({
     docId,
     page: 1,
   });
@@ -222,23 +217,14 @@ export const ButtonAccessRequest = ({
     return null;
   }
 
-  if (docAccessError?.status === 404) {
-    return (
-      <Text $maxWidth="320px" $textAlign="center" $size="sm">
-        {t(
-          'As this is a sub-document, please request access to the parent document to enable these features.',
-        )}
-      </Text>
-    );
-  }
-
   if (isLoading) {
     return <Loading $height="auto" />;
   }
 
-  const hasRequested = !!(
-    requests && requests?.results.find((request) => request.document === docId)
-  );
+  // Access requests are always handled on the root document, so a returned
+  // request (which resolves to the parent for sub-documents) is enough to
+  // consider it pending.
+  const hasRequested = (requests?.results.length ?? 0) > 0;
 
   return (
     <Button

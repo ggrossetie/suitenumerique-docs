@@ -2973,15 +2973,21 @@ class DocumentAskForAccessViewSet(
     _document = None
 
     def get_document_or_404(self):
-        """Get the document related to the viewset or raise a 404 error."""
+        """Get the root document related to the viewset or raise a 404 error.
+
+        Asking for access is always handled at the top-level (root) document.
+        When the targeted resource is a sub-document, resolve it to its root so
+        that users can request access from any document in the tree.
+        """
         if self._document is None:
             try:
-                self._document = models.Document.objects.get(
+                document = models.Document.objects.get(
                     pk=self.kwargs["resource_id"],
-                    depth=1,
                 )
             except models.Document.DoesNotExist as e:
                 raise drf.exceptions.NotFound("Document not found.") from e
+
+            self._document = document if document.depth == 1 else document.get_root()
         return self._document
 
     def get_queryset(self):

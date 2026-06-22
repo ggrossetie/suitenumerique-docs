@@ -24,6 +24,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(backend) allow asking for access from a sub-document #2300
 - 🐛(frontend) overlap of block menu dropdown #2406
 - ⚡️(backend) fix N+1 queries when serializing thread comments #2415
 
