@@ -72,6 +72,7 @@ We use GitHub Projects to:
 ### Before you get started
 
 * Run Docs locally, find detailed instructions in the [README.md](README.md)
+* Learn how authentication works locally and how to create development users in the [Authentication in local development](docs/development/authentication.md) guide
 * Check out the LaSuite [dev handbook](https://suitenumerique.gitbook.io/handbook) to learn about our best practices
 * Join our [Matrix community channel](https://matrix.to/#/#docs-official:matrix.org)
 * Reach out to the product manager before working on feature

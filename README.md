@@ -149,6 +149,11 @@ username: impress
 password: impress
 ```
 
+Application login goes through Keycloak (not the Django admin). To understand
+how authentication works, how Django and Keycloak users are linked, and how to
+create new development users, see the
+[Authentication in local development](/docs/development/authentication.md) guide.
+
 ### Frontend development mode
 
 For frontend work, running outside Docker is often more convenient:
@@ -203,6 +208,10 @@ make superuser
 ```
 
 Admin UI: <http://localhost:8071/admin>
+
+> The Django admin is separate from the application login. The superuser cannot
+> sign into Docs itself — see
+> [Authentication in local development](/docs/development/authentication.md).
 
 ## Contributing
 

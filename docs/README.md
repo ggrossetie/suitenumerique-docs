@@ -23,6 +23,9 @@ Use the section below to quickly find what you are looking for.
   - [Language configuration](languages-configuration.md)
   - [Search configuration](search.md)
 
+- Development
+  - [Authentication in local development](development/authentication.md)
+
 - Architecture & design
   - [Architecture overview](architecture.md)
   - [Architectural Decision Records (ADR)](adr/)
